@@ -899,6 +899,11 @@ lottie-player {
     border: none;
 }
 
+.thorvg-perf-monitor {
+    inset: 16px auto auto 20px;
+    z-index: 200;
+}
+
 .actions {
     position: fixed;
     top: 16px;
