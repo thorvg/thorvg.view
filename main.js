@@ -27,6 +27,7 @@ var filename;
 var filedata;
 var size = 800;
 var renderer = 'gl';
+var perfMonitor;
 
 //console output
 const ConsoleLogTypes = { None : '', Inner : 'console-type-inner', Error : 'console-type-error', Warning : 'console-type-warning' };
@@ -124,6 +125,7 @@ function initialize() {
     document.getElementById("export-gif").addEventListener("click", handleExportGifClick, false);
     document.getElementById("nav-dark-mode").addEventListener("change", onDarkMode, false);
     document.getElementById("nav-stats-mode").addEventListener("change", onStatsMode, false);
+    onStatsMode();
     document.getElementById("nav-history").addEventListener("click", onConsoleWindow, false);
     document.getElementById("renderer-dropdown").addEventListener("change", onRendererMode, false);
     document.getElementById("quality-dropdown").addEventListener("change", onQualityMode, false);
@@ -158,11 +160,7 @@ function initialize() {
     document.getElementById('drawer-backdrop').addEventListener('click', closeDrawer, false);
     document.querySelector('.ctrl-button.close').addEventListener("click", closeDrawer, false);
     document.querySelector('.ctrl-button.dark').addEventListener("click", onDarkMode, false);
-    document.querySelector('.ctrl-button.stats').addEventListener('click', function () {
-        const toggle = document.getElementById('nav-stats-mode');
-        toggle.checked = !toggle.checked;
-        toggle.dispatchEvent(new Event('change'))
-    });
+    document.querySelector('.ctrl-button.stats').addEventListener('click', () => document.querySelector('#nav-stats-mode input').click());
     document.querySelector('.ctrl-button.history').addEventListener("click", onConsoleWindow, false);
     window.addEventListener('resize', () => {
         requestAnimationFrame(() => {
@@ -259,6 +257,7 @@ function frameCallback() {
 
 function loadCallback() {
     consoleLog("Loading file " + filename, ConsoleLogTypes.Inner);
+    if (perfMonitor) resetPerfMonitor();
 }
 
 function errorCallback() {
@@ -424,63 +423,31 @@ function onDarkMode(event) {
     document.body.classList.toggle("dark-mode", event.target.checked);
 }
 
-function onStatsMode(event) {
-    if (event.target.checked) {
-        // Create and inject script element for stats.js
-        const statsScript = document.createElement('script');
-        statsScript.src = 'https://mrdoob.github.io/stats.js/build/stats.min.js';
-        statsScript.onload = () => {
-            // Initialize FPS panel
-            const statsFPS = new Stats();
-            statsFPS.showPanel(0);
-            statsFPS.dom.classList.add("stats");
-            statsFPS.dom.style.cssText = "position:fixed;top:16px;left:20px;cursor:pointer;opacity:0.9;z-index:200";
-            document.body.appendChild(statsFPS.dom);
-
-            // Initialize MS panel
-            const statsMS = new Stats();
-            statsMS.showPanel(1);
-            statsMS.dom.classList.add("stats");
-            statsMS.dom.style.cssText = "position:fixed;top:16px;left:100px;cursor:pointer;opacity:0.9;z-index:200";
-            document.body.appendChild(statsMS.dom);
-
-            // Initialize MB panel if supported
-            let statsMB;
-            if (self.performance && self.performance.memory) {
-                statsMB = new Stats();
-                statsMB.showPanel(2);
-                statsMB.dom.classList.add("stats");
-                statsMB.dom.style.cssText = "position:fixed;top:16px;left:180px;cursor:pointer;opacity:0.9;z-index:200";
-                document.body.appendChild(statsMB.dom);
-            }
-
-            // Start animation loop
-            function animate() {
-                statsFPS.begin();
-                statsMS.begin();
-                if (statsMB) statsMB.begin();
-
-                statsFPS.end();
-                statsMS.end();
-                if (statsMB) statsMB.end();
-
-                requestAnimationFrame(animate);
-            }
-
-            requestAnimationFrame(animate);
-        };
-        document.head.appendChild(statsScript);
-        return;
+function onStatsMode() {
+    if (document.querySelector('#nav-stats-mode input').checked) {
+        if (!perfMonitor && window.PerfMonitor) resetPerfMonitor();
+    } else if (perfMonitor) {
+        perfMonitor.dispose();
+        perfMonitor = null;
     }
+}
 
-    // Remove stats.js panels and script when benchmark mode is disabled
-    const statsPanels = document.querySelectorAll('div[class="stats"]');
-    statsPanels.forEach(panel => panel.remove());
+function resetPerfMonitor() {
+    perfMonitor?.dispose();
+    perfMonitor = new window.PerfMonitor();
 
-    const statsScript = document.querySelector('script[src*="stats.js"]');
-    if (statsScript) {
-        statsScript.remove();
-    }
+    // TODO: fix FPS tooltip placement for top-aligned monitors in thorvg.web and remove this override.
+    const tooltipStyle = document.createElement('style');
+    tooltipStyle.textContent = `
+        .bar { position: relative; }
+        .metric[data-tooltip]:hover::after {
+            inset: 100% auto auto 0;
+            pointer-events: none;
+            white-space: nowrap;
+        }
+    `;
+    perfMonitor.dom.shadowRoot.appendChild(tooltipStyle);
+    document.body.appendChild(perfMonitor.dom);
 }
 
 function updateVersionInfo() {
@@ -513,6 +480,7 @@ function onRendererMode(event) {
   }
 
   if (!filedata) {
+    if (perfMonitor) resetPerfMonitor();
     return;
   }
   loadData(filedata, filetype, frame);
